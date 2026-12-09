@@ -1,6 +1,6 @@
 # User Microservice
 
-Microservicio de usuarios de Music Store desarrollado con Spring Boot, Oracle Cloud y Flyway. Administra las cuentas, los roles (`ADMIN` y `USER`) y la autenticación HTTP Basic que también utiliza el microservicio `album`.
+Microservicio de usuarios de Music Store desarrollado con Spring Boot, Oracle Cloud y Flyway. Administra las cuentas y los roles (`ADMIN` y `USER`), y emite los tokens JWT con los que se autentican las peticiones a este microservicio y al microservicio `album`.
 
 ## Requisitos
 
@@ -21,7 +21,10 @@ $env:DB_URL="jdbc:oracle:thin:@NOMBRE_DEL_SERVICIO"
 $env:DB_USER="USER_SERVICE"
 $env:DB_PASSWORD="CONTRASEÑA_DEL_USUARIO"
 $env:TNS_ADMIN="C:\ruta\a\la\wallet"
+$env:JWT_SECRET="SECRETO_DE_AL_MENOS_32_CARACTERES"
 ```
+
+`JWT_SECRET` firma los tokens y debe ser el mismo en el microservicio `album`. `JWT_TTL_MINUTES` define la duración del token y es opcional (60 minutos por defecto).
 
 Reemplaza `NOMBRE_DEL_SERVICIO` por el alias definido en `tnsnames.ora`, y configura el usuario, contraseña y ruta de Wallet correspondientes.
 
@@ -77,8 +80,7 @@ Las contraseñas se almacenan cifradas con BCrypt.
 |---|---|---|---|
 | GET | `/health` | Público | 200, estado del servicio |
 | POST | `/api/auth/register` | Público | 201, cuenta creada siempre con rol `USER` |
-| POST | `/api/auth/login` | Autenticado | 200, `{ id, username, email, role }` |
-| GET | `/api/auth/profile` | Autenticado | 200, `{ user, role }`; lo usa el microservicio `album` |
+| POST | `/api/auth/login` | Público | 200, `{ token, expiresAt, user }`, o 401 si las credenciales son incorrectas |
 | PUT | `/api/auth/profile` | Autenticado | 200, actualiza el correo y la contraseña del propio usuario |
 | GET | `/api/users` | `ADMIN` | 200, lista de usuarios |
 | GET | `/api/users/{id}` | `ADMIN` | 200, o 404 si no existe |
@@ -86,7 +88,30 @@ Las contraseñas se almacenan cifradas con BCrypt.
 | PUT | `/api/users/{id}` | `ADMIN` | 200, usuario actualizado |
 | DELETE | `/api/users/{id}` | `ADMIN` | 204 |
 
-La autenticación es HTTP Basic. Un usuario `USER` solo puede modificar su propio perfil y nunca su rol.
+### Autenticación con JWT
+
+`POST /api/auth/login` verifica la contraseña con BCrypt y devuelve un token JWT firmado con HMAC-SHA256. El token incluye el usuario (`sub`), el rol (`roles`), el emisor (`musicstore-user`) y su expiración. Las demás rutas protegidas reciben el token en el encabezado `Authorization: Bearer <token>`, y Spring Security (Resource Server) valida la firma, la expiración y el emisor. Un token inválido o vencido responde 401.
+
+Un usuario `USER` solo puede modificar su propio perfil y nunca su rol.
+
+Cuerpo para `POST /api/auth/login`:
+
+```json
+{
+  "username": "user1",
+  "password": "Clave123!"
+}
+```
+
+Respuesta:
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiJ9...",
+  "expiresAt": "2026-12-08T16:30:00Z",
+  "user": { "id": 2, "username": "user1", "email": "user1@musicstore.test", "role": "USER" }
+}
+```
 
 Cuerpo para `POST /api/auth/register`:
 
@@ -120,7 +145,7 @@ Cuerpo para `PUT /api/auth/profile` (la contraseña es opcional):
 | Código | Caso |
 |---|---|
 | 400 | Datos inválidos; el campo `fields` indica el error de cada atributo |
-| 401 | Sin credenciales o credenciales incorrectas |
+| 401 | Credenciales incorrectas en el login, o token ausente, inválido o vencido |
 | 403 | El rol no tiene permiso |
 | 404 | Usuario inexistente |
 | 409 | Usuario o correo ya registrado, o intento de quitar el último `ADMIN` |
