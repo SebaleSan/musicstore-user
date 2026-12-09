@@ -6,8 +6,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.duoc.user.dto.LoginRequest;
+import com.duoc.user.dto.LoginResponse;
 import com.duoc.user.dto.ProfileUpdateRequest;
 import com.duoc.user.dto.RegisterRequest;
 import com.duoc.user.dto.UserCreateRequest;
@@ -17,6 +20,7 @@ import com.duoc.user.error.BusinessExceptionHandler;
 import com.duoc.user.repository.UserRepository;
 import com.duoc.user.model.User;
 import com.duoc.user.model.Role;
+import com.duoc.user.security.TokenService;
 
 
 
@@ -25,9 +29,20 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    private final TokenService tokenService;
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, TokenService tokenService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.tokenService = tokenService;
+    }
+
+    @Transactional(readOnly=true)
+    public LoginResponse login(LoginRequest request) {
+        User user=userRepository.findByUsername(request.username().trim().toLowerCase(Locale.ROOT))
+            .filter(found -> passwordEncoder.matches(request.password(),found.getPassword()))
+            .orElseThrow(()->new BusinessExceptionHandler(HttpStatus.UNAUTHORIZED,"Usuario o contraseña incorrectos"));
+        Jwt token=tokenService.issue(user.getUsername(),user.getRole());
+        return new LoginResponse(token.getTokenValue(),token.getExpiresAt(),UserResponse.fromEntity(user));
     }
 
 
