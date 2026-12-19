@@ -9,5 +9,5 @@ public record RegisterRequest(
     @NotBlank @Size (min = 3, max = 50)
     @Pattern(regexp = "^[a-zA-Z0-9_]+$", message = "El nombre de usuario solo puede contener letras, números y guiones bajos")String username,
     @NotBlank @Email(regexp = EmailFormat.REGEXP, message = EmailFormat.MESSAGE) @Size (max = 100)String email,
-    @NotBlank @Size (min = 8, max = 100)String password
+    @NotBlank @Pattern(regexp = PasswordFormat.REGEXP, message = PasswordFormat.MESSAGE) String password
 ){}
