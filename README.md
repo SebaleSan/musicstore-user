@@ -138,7 +138,7 @@ Cuerpo para `PUT /api/auth/profile` (la contraseña es opcional):
 |---|---|
 | `username` | Obligatorio, 3 a 50 caracteres, solo letras, números y `_` |
 | `email` | Obligatorio, máximo 100 caracteres, con dominio y extensión (`nombre@dominio.cl`) |
-| `password` | 8 a 100 caracteres |
+| `password` | 8 a 100 caracteres, sin espacios, con al menos una mayúscula, una minúscula, un número y un carácter especial. Se aplica en el registro, la modificación de perfil y la creación o edición de usuarios por un administrador |
 
 ### Errores
 
